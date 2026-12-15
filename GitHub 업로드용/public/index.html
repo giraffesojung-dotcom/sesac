@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>몇시부터 | 약속 준비 시작 시간 계산기</title>
+<link rel="stylesheet" href="css/styles.css">
+<header><nav><strong><svg width="33" height="33" viewBox="0 0 34 34"><rect width="34" height="34" rx="11" fill="#6956e8"/><circle cx="17" cy="17" r="10" fill="none" stroke="white" stroke-width="2.3"/><path d="M17 11v6l5 3" stroke="white" stroke-width="2.5" stroke-linecap="round" fill="none"/></svg>몇시부터</strong><button id="settings"><svg width="18" height="18" viewBox="0 0 20 20" fill="white" stroke="currentColor" stroke-width="1.6"><path d="M2 6h16M2 14h16"/><circle cx="7" cy="6" r="2.4"/><circle cx="13" cy="14" r="2.4"/></svg> 마이 설정</button></nav></header>
+<main><div class="row title-row"><h1>약속 준비 시작 시간 계산기</h1><button type="button" id="refresh"><svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16.5 10a6.5 6.5 0 1 1-1.9-4.6"/><path d="M16.5 3.5v3.6h-3.6"/></svg> 새로고침</button></div>
+<p id="warning" class="error" role="alert"></p>
+<article><section id="fields">
+<h2>약속 정보</h2>
+<div class="pair"><label>약속 날짜<input type="date" id="day" required></label><div class="time-field"><label for="ampm">약속 시간 <i>한국 시간</i></label><div class="time-row" id="timeRow"><select id="ampm" aria-label="오전 또는 오후"><option value="am">오전</option><option value="pm">오후</option></select><select id="hh" aria-label="시" required><option value="">시</option><option value="1">1시</option><option value="2">2시</option><option value="3">3시</option><option value="4">4시</option><option value="5">5시</option><option value="6">6시</option><option value="7">7시</option><option value="8">8시</option><option value="9">9시</option><option value="10">10시</option><option value="11">11시</option><option value="12">12시</option></select><select id="mm" aria-label="분" required><option value="">분</option><option value="00">00분</option><option value="01">01분</option><option value="02">02분</option><option value="03">03분</option><option value="04">04분</option><option value="05">05분</option><option value="06">06분</option><option value="07">07분</option><option value="08">08분</option><option value="09">09분</option><option value="10">10분</option><option value="11">11분</option><option value="12">12분</option><option value="13">13분</option><option value="14">14분</option><option value="15">15분</option><option value="16">16분</option><option value="17">17분</option><option value="18">18분</option><option value="19">19분</option><option value="20">20분</option><option value="21">21분</option><option value="22">22분</option><option value="23">23분</option><option value="24">24분</option><option value="25">25분</option><option value="26">26분</option><option value="27">27분</option><option value="28">28분</option><option value="29">29분</option><option value="30">30분</option><option value="31">31분</option><option value="32">32분</option><option value="33">33분</option><option value="34">34분</option><option value="35">35분</option><option value="36">36분</option><option value="37">37분</option><option value="38">38분</option><option value="39">39분</option><option value="40">40분</option><option value="41">41분</option><option value="42">42분</option><option value="43">43분</option><option value="44">44분</option><option value="45">45분</option><option value="46">46분</option><option value="47">47분</option><option value="48">48분</option><option value="49">49분</option><option value="50">50분</option><option value="51">51분</option><option value="52">52분</option><option value="53">53분</option><option value="54">54분</option><option value="55">55분</option><option value="56">56분</option><option value="57">57분</option><option value="58">58분</option><option value="59">59분</option></select></div><input type="hidden" id="hour"></div></div>
+<p class="error" role="alert" id="dateError"></p>
+<div class="caption">만나는 사람</div><div id="who" class="choices"></div>
+<div class="caption">약속 유형</div><div id="kind" class="choices"></div>
+<hr><div class="row travel-head"><h2>이동 정보</h2><div id="travelMode" class="seg" role="group" aria-label="이동 시간 입력 방식"><button type="button" data-tm="route" aria-pressed="false">경로로 선택</button><button type="button" data-tm="manual" aria-pressed="false">직접 입력</button></div></div>
+<div id="routeBox" hidden>
+<p id="apiNote" class="error api-note" role="alert" hidden>지도 API가 연결되지 않아 이동 시간은 직접 입력해야 해요.</p>
+<div class="pair">
+<div class="place"><div class="place-label"><label for="origin">출발지</label><button type="button" id="here" class="link">현재 위치</button></div><input id="origin" placeholder="장소명 또는 주소 검색"><ul class="suggest" hidden></ul><small class="addr" hidden></small></div>
+<div class="place"><div class="place-label"><label for="destination">도착지</label></div><input id="destination" placeholder="장소명 또는 주소 검색"><ul class="suggest" hidden></ul><small class="addr" hidden></small></div>
+</div>
+<div class="caption">교통수단</div><div id="mode" class="choices"></div>
+<div id="travelStatus" class="travel-status" aria-live="polite"><p id="routeMsg"></p><button type="button" id="same" hidden>같은 장소로 확인하고 이동 시간 0분 적용</button><button type="button" id="retry" hidden>다시 시도</button><button type="button" id="toManual" hidden>직접 입력</button></div>
+</div>
+<div id="manualBox" hidden>
+<label for="travel">이동 시간</label>
+<div class="unit"><input id="travel" type="number" min="0" max="1440" step="1" inputmode="numeric" placeholder="예: 40"> 분</div>
+<p class="note">출발지·도착지 없이 입력한 시간으로 계산해요.</p>
+<p id="numberError" role="alert" class="error"></p>
+</div>
+</section>
+<aside><div class="hero" id="hero" data-time="morning">
+<svg viewBox="0 0 420 180" aria-hidden="true">
+<defs><linearGradient id="sun" x2="0" y2="1"><stop stop-color="#fff0ac"/><stop offset="1" stop-color="#ffa47e"/></linearGradient><linearGradient id="dusk" x2="0" y2="1"><stop stop-color="#ffd08a"/><stop offset="1" stop-color="#ff6b5e"/></linearGradient><linearGradient id="morning" x2="0" y2="1"><stop stop-color="#fffbe0"/><stop offset="1" stop-color="#ffd35c"/></linearGradient></defs>
+<g class="stars" fill="#ccc5ff"><path d="M321 14l2 8 7 2-7 2-2 8-2-8-7-2 7-2zM243 64l1 5 5 1-5 1-1 5-1-5-5-1 5-1z"/><circle cx="388" cy="51" r="2"/><circle cx="283" cy="42" r="1.6"/></g>
+<g class="sunwrap"><g class="rays" stroke="#fff3b8" stroke-width="5" stroke-linecap="round"><line x1="394.0" y1="110.0" x2="408.0" y2="110.0"/><line x1="376.4" y1="152.4" x2="386.3" y2="162.3"/><line x1="334.0" y1="170.0" x2="334.0" y2="184.0"/><line x1="291.6" y1="152.4" x2="281.7" y2="162.3"/><line x1="274.0" y1="110.0" x2="260.0" y2="110.0"/><line x1="291.6" y1="67.6" x2="281.7" y2="57.7"/><line x1="334.0" y1="50.0" x2="334.0" y2="36.0"/><line x1="376.4" y1="67.6" x2="386.3" y2="57.7"/></g><circle class="sun" cx="334" cy="110" r="52" fill="url(#sun)"/></g>
+<path class="hill1" fill="#7771cf" d="M165 180Q230 92 294 117T420 92V180Z"/><path class="hill2" fill="#544ca4" d="M0 180Q90 135 212 157T420 116V180Z"/><path class="hill3" fill="#403982" d="M128 180Q200 135 287 151T420 151V180Z"/>
+</svg><div><b>준비 시작 시간</b><output id="start">--:--</output><small id="startDay"></small></div></div>
+<div class="details"><h2>약속 타임라인</h2><div id="timeline"></div>
+<p id="status" role="status"></p><hr>
+<label class="line">준비 필요 시간 <i id="source"></i><span><input id="prep" required type="number" min="0" max="1440"> 분</span></label>
+<p id="formula"></p><p class="error" id="prepError"></p>
+</div></aside></article></main>
+<dialog id="onboard" aria-labelledby="obTitle"><form id="onboardForm"><h2 id="obTitle">평소 준비에 몇 분 걸리세요?</h2>
+<p>씻고 옷 입고 나갈 준비를 마칠 때까지의 시간이에요. 기본 준비 시간은 마이 설정에서 바꿀 수 있어요.</p>
+<label class="line">기본 준비 시간<span><input aria-label="처음 기본 준비 시간" type="number" required min="10" max="180" step="5" value="50" id="initial"> 분</span></label>
+<button class="primary">시작하기</button></form></dialog>
+<dialog id="modal"><form id="prefs"><div class="row"><h2>마이 설정</h2><button type="button" id="closePrefs" aria-label="닫기">✕</button></div>
+<div id="numbers"></div><h3>기본 출발지</h3><div class="place"><input aria-label="기본 출발지" id="home" placeholder="장소명 또는 주소 검색"><ul class="suggest" hidden></ul><small class="addr" hidden></small></div><h3>기본 교통수단</h3><div class="choices" id="defaultMode"></div>
+<button class="primary">설정 저장</button></form></dialog>
+<script type="module" src="js/app.js"></script>
+</html>

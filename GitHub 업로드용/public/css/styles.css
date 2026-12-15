@@ -1,0 +1,81 @@
+/* ---- 프로토타입 스타일 (원본 그대로) ---- */
+*{box-sizing:border-box}body{margin:0;background:#f5f6fa;color:#20233d;font:15px/1.5 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo",sans-serif;letter-spacing:-.035em}
+header{background:white;border-bottom:1px solid #e5e6ef}nav,main{max-width:1080px;margin:auto;padding:0 24px}nav,.row,label.line{display:flex;align-items:center;justify-content:space-between;gap:10px}nav{height:72px}strong{font-size:21px;display:flex;align-items:center;gap:9px}svg{vertical-align:middle}button,input{font:inherit;color:inherit;min-width:0;letter-spacing:inherit;border:1px solid #dadde8;background:white;border-radius:11px;padding:11px 13px}button{cursor:pointer;font-weight:600}button:hover{border-color:#7566e7}input{width:100%}input:focus,button:focus-visible{outline:2px solid #887df5}nav button{font-size:14px;padding:8px 13px}h1{font-size:30px;margin:32px 0 20px}h2{font-size:19px;margin:0 0 18px}section,aside,dialog,#first{background:white;border:1px solid #e3e5ef;border-radius:21px;box-shadow:0 5px 16px #26285804;padding:26px}article{display:grid;grid-template-columns:1.38fr 1fr;gap:22px;align-items:start;margin-bottom:40px}aside{padding:0;overflow:hidden;position:sticky;top:20px}
+#first{margin-bottom:20px;background:#edeaff;border-color:#ded8ff;padding:16px 22px;flex-wrap:wrap}#first b{font-size:17px}small,p{color:#686e84;font-size:13px;margin:4px 0}#first input,dialog input[type=number]{width:87px;text-align:center}.primary{background:#6250da;color:white;border-color:transparent}.pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}label,.caption{display:block;font-weight:600;font-size:14px}label input{margin-top:6px;font-weight:400;font-size:15px}.caption{margin:20px 0 8px}.choices{display:flex;flex-wrap:wrap;gap:7px}.choices button{font-size:14px;padding:9px 13px;border-radius:24px;font-weight:500}.choices [aria-pressed=true]{background:#efedff;color:#5842cc;border-color:#8776f4;font-weight:700}hr{border:0;border-top:1px solid #ececf4;margin:24px 0}i{font-style:normal;color:#757b90;font-size:12px;font-weight:400}.line{margin-top:12px}.line input{margin:0;width:96px;text-align:right}.hero{position:relative;overflow:hidden;background:#29274f;color:white;padding:26px 26px 32px;min-height:192px}.hero svg{position:absolute;bottom:0;right:0;width:100%;pointer-events:none}.hero div{position:relative}.hero b{color:#d6d2ff}.hero output{display:block;font-size:46px;font-weight:700;letter-spacing:-2px;line-height:1.25;margin:6px 0}.hero small{color:white}.details{padding:24px}.details h2{font-size:17px}.event{display:flex;justify-content:space-between;align-items:center;position:relative;padding-left:23px;font-weight:600}.event:before{content:"";position:absolute;left:1px;width:8px;height:8px;border:3px solid #9285f6;border-radius:50%;background:white}.event:first-child:before{background:#6855e6;border-color:#6855e6}.event span{font-size:18px}.gap{border-left:2px dotted #dcd9f5;margin:2px 7px;padding:9px 0 9px 15px;font-size:13px;color:#70758b}.error{color:#b43243}#status{margin:19px 0 0;background:#f2f1fc;padding:13px;border-radius:12px;font-size:14px;color:#514594}dialog{width:min(460px,95vw);color:inherit}dialog::backdrop{background:#19163666}dialog h2{margin:0}dialog h3{font-size:16px;margin:22px 0 8px}dialog .primary{width:100%;margin-top:20px}dialog .line{margin-top:6px}#mode button{flex:1}#mode{margin-bottom:16px}.note{margin-top:12px} [hidden]{display:none!important}
+@media(max-width:820px){article{grid-template-columns:1fr}nav,main{padding:0 14px}section,.details{padding:19px}h1{font-size:25px;margin:22px 0 14px}.choices button{padding:8px 11px}.pair{gap:8px}input{padding:10px 7px}nav{height:62px}#first{padding:15px}.hero svg{max-width:440px}}
+
+/* ---- 기능 구현을 위해 추가한 요소 (프로토타입의 색·라운드·글자 크기를 그대로 사용) ---- */
+.choices .w{font-weight:300;font-size:12px;margin-left:5px;color:#8a8fa3}
+.choices [aria-pressed=true] .w{color:#7566e7}
+.seg{display:flex;gap:4px;padding:4px;background:#f2f1fc;border-radius:13px;margin-bottom:18px}
+.seg button{flex:1;border:0;background:transparent;border-radius:10px;padding:9px 10px;font-size:14px;color:#686e84}
+.seg [aria-pressed=true]{background:white;color:#5842cc;font-weight:700;box-shadow:0 1px 4px #2628581a}
+.seg button:disabled{cursor:not-allowed;opacity:.5}
+.place{position:relative;min-width:0}
+.place input{margin-top:6px}
+.place-label{display:flex;justify-content:space-between;align-items:center;gap:6px}
+.link{border:0;padding:0;background:none;color:#6250da;font-size:12px;font-weight:600;border-radius:4px}
+.link:hover{text-decoration:underline}
+.addr{display:block;margin:4px 0 0;color:#686e84;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.addr.error{color:#b43243}
+.suggest{position:absolute;z-index:5;left:0;right:0;top:100%;margin:4px 0 0;padding:4px;list-style:none;background:white;border:1px solid #dadde8;border-radius:11px;box-shadow:0 8px 24px #2628581f;max-height:280px;overflow:auto}
+.suggest li{padding:9px 10px;border-radius:8px;cursor:pointer}
+.suggest li:hover,.suggest [aria-selected=true]{background:#f2f1fc}
+.suggest b{display:block;font-size:14px}
+.suggest small{display:block;margin:2px 0 0;font-size:12px}
+.suggest .msg{cursor:default;color:#686e84;font-size:13px}
+.suggest .msg:hover{background:none}
+.travel-status{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;margin-top:14px}
+.travel-status p{margin:0;flex-basis:100%}
+.travel-status button{font-size:13px;padding:6px 11px}
+.unit{display:flex;align-items:center;gap:8px;margin-top:6px;font-weight:400}
+.unit input{margin:0}
+#same{margin-top:12px;font-size:14px}
+#onboard{width:min(380px,92vw)}
+#onboard h2{margin-bottom:6px}
+#onboard .line{margin-top:18px}
+.title-row{margin:32px 0 20px}
+.title-row h1{margin:0;word-break:keep-all}
+#refresh{flex:none;font-size:14px;padding:8px 13px;display:flex;align-items:center;gap:5px}
+.travel-head{margin-bottom:18px}
+.travel-head h2{margin:0}
+.travel-head .seg{margin:0;flex:none}
+.travel-head .seg button{flex:none;padding:7px 12px;font-size:13px}
+.api-note{margin:0 0 14px}
+@media(max-width:820px){.title-row{margin:22px 0 14px}.title-row h1{margin:0}#refresh{padding:7px 10px;font-size:13px}}
+.place input:disabled{background:#f5f6fa;color:#9a9fb2;border-color:#e5e6ef;cursor:not-allowed}
+.place input:disabled::placeholder{color:#b4b8c7}
+.link:disabled{color:#b4b8c7;cursor:not-allowed;text-decoration:none}
+/* 준비 시작 시간대별 일러스트: 밤 = 프로토타입 원본, 아침(기본)·해질녘은 색과 해 위치만 바꿈 */
+.hero{transition:background-color .6s}
+.hero svg *{transition:fill .6s,opacity .6s,transform .6s}
+.hero .rays{opacity:0}
+.hero[data-time=morning]{background:#4a86d4}
+.hero[data-time=morning] .sunwrap{transform:translateY(-30px)}
+.hero[data-time=morning] .sun{fill:url(#morning)}
+.hero[data-time=morning] .rays{opacity:1}
+.hero[data-time=morning] .stars{opacity:0}
+.hero[data-time=morning] .hill1{fill:#9ec4f4}
+.hero[data-time=morning] .hill2{fill:#6f9fe2}
+.hero[data-time=morning] .hill3{fill:#5687cc}
+.hero[data-time=morning] b{color:#eaf3ff}
+.hero[data-time=dusk]{background:#3d2650}
+.hero[data-time=dusk] .sunwrap{transform:translateY(26px)}
+.hero[data-time=dusk] .sun{fill:url(#dusk)}
+.hero[data-time=dusk] .stars{opacity:.5}
+.hero[data-time=dusk] .hill1{fill:#b36f9e}
+.hero[data-time=dusk] .hill2{fill:#7e4c86}
+.hero[data-time=dusk] .hill3{fill:#5b3672}
+@media(prefers-reduced-motion:reduce){.hero,.hero svg *{transition:none}}
+/* 약속 시간: 오전/오후·시·분 드롭다운 (입력창과 같은 테두리·라운드) */
+.time-row{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-top:6px}
+.time-row select{font:inherit;font-size:15px;font-weight:400;color:inherit;letter-spacing:inherit;min-width:0;width:100%;border:1px solid #dadde8;background:white url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23686e84' stroke-width='1.5' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat right 11px center;border-radius:11px;padding:11px 26px 11px 13px;appearance:none;-webkit-appearance:none;cursor:pointer}
+.time-row select:hover{border-color:#7566e7}
+.time-row select:focus-visible{outline:2px solid #887df5}
+.time-row select:invalid{color:#9a9fb2}
+.time-row option{color:#20233d}
+@media(max-width:820px){.time-row{gap:4px}.time-row select{padding:10px 4px;background-image:none;text-align:center;text-align-last:center;font-size:14px}}
+/* 예상 출발 시간 경과 안내는 빨간색 (프로토타입 오류색 #b43243) */
+#status.late{background:#fdeef0;color:#b43243}
+/* 준비 시작 시간이 된 경우는 초록색 */
+#status.go{background:#e9f7ef;color:#1d7f46}

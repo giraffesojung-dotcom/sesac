@@ -1,0 +1,192 @@
+// 카카오 API 프록시 (Vercel 함수 api/index.js 와 로컬 개발 서버 server.js 가 함께 사용)
+//
+// API 키는 서버 환경 변수로만 받고 브라우저에는 절대 전달하지 않는다. (기획서 7장)
+//   KAKAO_REST_API_KEY            카카오디벨로퍼스 REST API 키 (카카오맵 API 사용 설정 ON 필요)
+//                                 - 장소 검색 / 좌표→주소 / 대중교통 경로 / 도보 경로
+//                                 - 자동차 길찾기(카카오모빌리티)도 같은 키로 인증
+//   KAKAO_MOBILITY_REST_API_KEY   (선택) 자동차 길찾기에 다른 키를 쓸 때만
+//
+// 키가 없으면 /api/health 가 enabled:false 를 돌려주고, 화면은 이동 시간 직접 입력만 제공한다.
+
+const TIMEOUT_MS = 8000;
+
+class ApiError extends Error {
+  // code: BAD_REQUEST | NOT_CONFIGURED | NOT_FOUND | NO_ROUTE | SAME | QUOTA | API
+  constructor(status, code, message) {
+    super(message);
+    this.status = status;
+    this.code = code;
+  }
+}
+
+function config(env) {
+  const key = (env.KAKAO_REST_API_KEY || '').trim();
+  return {
+    key,
+    mobilityKey: (env.KAKAO_MOBILITY_REST_API_KEY || key).trim(),
+    // 테스트에서 가짜 서버로 바꿔 끼우기 위한 값. 운영에서는 설정하지 않는다.
+    dapi: env.KAKAO_DAPI_HOST || 'https://dapi.kakao.com',
+    navi: env.KAKAO_NAVI_HOST || 'https://apis-navi.kakaomobility.com',
+  };
+}
+
+async function upstream(url, key) {
+  let res;
+  try {
+    res = await fetch(url, {
+      headers: { Authorization: `KakaoAK ${key}`, Accept: 'application/json' },
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+  } catch {
+    throw new ApiError(502, 'API', '지도 서버에 연결하지 못했어요.');
+  }
+  const text = await res.text();
+  let data = null;
+  try { data = JSON.parse(text); } catch { /* 형식 오류는 아래에서 처리 */ }
+  if (res.status === 429) throw new ApiError(429, 'QUOTA', '오늘 조회할 수 있는 횟수를 모두 사용했어요.');
+  if (!res.ok) {
+    // 401/403: 키 오류 또는 카카오맵 API 미활성화. 원인은 서버 로그에만 남긴다.
+    console.warn(`[kakao] ${res.status} ${new URL(url).pathname}: ${text.slice(0, 200)}`);
+    throw new ApiError(502, 'API', '지도 서버에서 오류가 발생했어요.');
+  }
+  if (!data) throw new ApiError(502, 'API', '지도 서버 응답을 읽지 못했어요.');
+  return data;
+}
+
+function shortest(seconds) {
+  const valid = seconds.map(Number).filter((s) => Number.isFinite(s) && s >= 0);
+  if (!valid.length) throw new ApiError(404, 'NO_ROUTE', '경로를 찾지 못했어요.');
+  return Math.min(...valid);
+}
+
+/** KST 기준 YYYYMMDDHHmm (카카오모빌리티 departure_time 형식) */
+function kstStamp(ms) {
+  const t = new Date(ms + 9 * 3600 * 1000);
+  const p = (n) => String(n).padStart(2, '0');
+  return `${t.getUTCFullYear()}${p(t.getUTCMonth() + 1)}${p(t.getUTCDate())}${p(t.getUTCHours())}${p(t.getUTCMinutes())}`;
+}
+
+const xy = (prefix, c) => `${prefix}_x=${c.lng}&${prefix}_y=${c.lat}`;
+
+// ---- 장소 검색: 카카오맵 키워드로 장소 검색 ----
+async function searchPlaces(c, q) {
+  const data = await upstream(`${c.dapi}/v2/local/search/keyword.json?size=15&query=${encodeURIComponent(q)}`, c.key);
+  return (data.documents || []).map((d) => ({
+    id: String(d.id),
+    name: d.place_name,
+    address: d.road_address_name || d.address_name || '',
+    lat: Number(d.y),
+    lng: Number(d.x),
+  })).filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lng));
+}
+
+// ---- 현재 위치 주소: 카카오맵 좌표로 주소 변환 ----
+async function reverseGeocode(c, at) {
+  const data = await upstream(`${c.dapi}/v2/local/geo/coord2address.json?x=${at.lng}&y=${at.lat}`, c.key);
+  const doc = data.documents?.[0];
+  return doc?.road_address?.address_name || doc?.address?.address_name || '';
+}
+
+// ---- 대중교통: 카카오맵 대중교통 경로 조회 (시각 지정 파라미터 없음 → 현재 기준) ----
+async function transitRoute(c, from, to) {
+  const data = await upstream(`${c.dapi}/v2/routing/publictraffic?${xy('start', from)}&${xy('end', to)}`, c.key);
+  if (data.status === 'EQUAL_POINTS') throw new ApiError(422, 'SAME', '출발지와 도착지가 같아요.');
+  if (data.status !== 'OK') {
+    if (data.status === 'INVALID_REQUEST') throw new ApiError(502, 'API', '대중교통 경로 요청이 올바르지 않아요.');
+    throw new ApiError(404, 'NO_ROUTE', '대중교통 경로를 찾지 못했어요.');
+  }
+  return { seconds: shortest((data.routes || []).map((r) => r.properties?.totalTime)), basis: 'current' };
+}
+
+// ---- 도보: 카카오맵 도보 경로 조회 (단일 경로, 현재 기준) ----
+async function walkRoute(c, from, to) {
+  const data = await upstream(`${c.dapi}/v2/routing/walk?${xy('start', from)}&${xy('end', to)}`, c.key);
+  if (data.status === 'SAME_POINT') throw new ApiError(422, 'SAME', '출발지와 도착지가 같아요.');
+  if (data.status !== 'OK') throw new ApiError(404, 'NO_ROUTE', '도보 경로를 찾지 못했어요.');
+  return { seconds: shortest([data.route?.properties?.totalTime]), basis: 'current' };
+}
+
+// ---- 자동차: 카카오모빌리티 길찾기 / 미래 운행 정보 길찾기 ----
+async function carSeconds(c, from, to, departAt) {
+  const qs = `origin=${from.lng},${from.lat}&destination=${to.lng},${to.lat}&priority=TIME&alternatives=true`;
+  const url = departAt
+    ? `${c.navi}/v1/future/directions?${qs}&departure_time=${kstStamp(departAt)}`
+    : `${c.navi}/v1/directions?${qs}`;
+  const data = await upstream(url, c.mobilityKey);
+  const routes = data.routes || [];
+  if (routes.some((r) => r.result_code === 104)) throw new ApiError(422, 'SAME', '출발지와 도착지가 같아요.');
+  return shortest(routes.filter((r) => r.result_code === 0).map((r) => r.summary?.duration));
+}
+
+async function carRoute(c, from, to, arriveBy, bufferMin) {
+  // 1차: 현재 기준 소요 시간. 2차: 그만큼 거슬러 올라간 출발 시각으로 미래 교통 예측 조회.
+  const nowSec = await carSeconds(c, from, to, null);
+  const departAt = arriveBy ? arriveBy - bufferMin * 60000 - nowSec * 1000 : 0;
+  if (departAt > Date.now() + 10 * 60000) {
+    try {
+      return { seconds: await carSeconds(c, from, to, departAt), basis: 'future' };
+    } catch (e) {
+      console.warn('[car] future directions failed, using current:', e.message);
+    }
+  }
+  return { seconds: nowSec, basis: 'current' };
+}
+
+function coord(params, prefix) {
+  const lat = Number(params.get(`${prefix}Lat`));
+  const lng = Number(params.get(`${prefix}Lng`));
+  if (!params.has(`${prefix}Lat`) || !Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) {
+    throw new ApiError(400, 'BAD_REQUEST', '좌표가 올바르지 않아요.');
+  }
+  return { lat, lng };
+}
+
+async function route(name, p, c) {
+  if (name === 'health') {
+    return { service: 'appointment-calculator', enabled: !!c.key, future: { transit: false, walk: false, car: !!c.mobilityKey } };
+  }
+  if (!c.key) throw new ApiError(501, 'NOT_CONFIGURED', '지도 API 키가 설정되지 않았어요.');
+
+  if (name === 'places') {
+    const q = (p.get('q') || '').trim();
+    if (!q || q.length > 100) throw new ApiError(400, 'BAD_REQUEST', '검색어를 확인해 주세요.');
+    return { places: await searchPlaces(c, q) };
+  }
+  if (name === 'reverse') return { address: await reverseGeocode(c, coord(p, 'at')) };
+  if (name === 'route') {
+    const from = coord(p, 'from');
+    const to = coord(p, 'to');
+    const mode = p.get('mode');
+    if (mode === 'transit') return transitRoute(c, from, to);
+    if (mode === 'walk') return walkRoute(c, from, to);
+    if (mode === 'car') {
+      const arriveBy = Number(p.get('arriveBy')) || 0;
+      const buffer = Math.max(0, Math.min(60, Number(p.get('buffer')) || 0));
+      return carRoute(c, from, to, arriveBy, buffer);
+    }
+    throw new ApiError(400, 'BAD_REQUEST', '교통수단이 올바르지 않아요.');
+  }
+  throw new ApiError(404, 'NOT_FOUND', 'Not found');
+}
+
+const json = (status, body) => new Response(JSON.stringify(body), {
+  status,
+  headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
+});
+
+/**
+ * /api/* 요청 처리 (Web 표준 Request → Response).
+ * 경로 이름은 Vercel rewrite 가 붙여 주는 ?path= 를 우선 쓰고, 없으면 URL 경로에서 읽는다.
+ */
+export async function handleApi(request, env = process.env) {
+  const url = new URL(request.url);
+  const name = url.searchParams.get('path') || url.pathname.replace(/^\/api\/?/, '');
+  try {
+    if (request.method !== 'GET') throw new ApiError(405, 'BAD_REQUEST', 'GET only');
+    return json(200, await route(name, url.searchParams, config(env)));
+  } catch (e) {
+    const err = e instanceof ApiError ? e : new ApiError(500, 'API', '서버 오류가 발생했어요.');
+    if (!(e instanceof ApiError)) console.error('[api]', name, e);
+    return json(err.status, { error: { code: err.code, message: err.message } });
+  }
+}

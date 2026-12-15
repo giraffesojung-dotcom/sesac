@@ -1,0 +1,15 @@
+{
+  "name": "appointment-time-calculator",
+  "version": "1.0.0",
+  "description": "약속 준비 시작 시간 계산기(몇시부터) MVP",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test tests/core.test.mjs tests/server.test.mjs",
+    "test:e2e": "node --test --test-concurrency=1 tests/e2e.test.mjs"
+  }
+}
