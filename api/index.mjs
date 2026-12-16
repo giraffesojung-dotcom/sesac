@@ -13,8 +13,18 @@
 //   TOSS_CLIENT_KEY   결제위젯 연동 클라이언트 키 (test_gck_… / live_gck_…). 브라우저에 내려줘도 되는 키
 //   TOSS_SECRET_KEY   결제위젯 연동 시크릿 키 (test_gsk_… / live_gsk_…). 결제 승인에만 쓰고 브라우저에 전달하지 않는다
 // 두 키가 모두 있어야 /api?path=pay-config 가 enabled:true 를 돌려준다.
+//
+// 카카오 로그인 (같은 카카오디벨로퍼스 앱의 REST API 키를 client_id 로 사용)
+//   KAKAO_CLIENT_SECRET   (선택) 카카오 로그인 > 보안 > Client Secret 을 켠 경우
+//   SESSION_SECRET        세션 쿠키 서명용 임의 문자열. 없으면 로그인을 끈다
+// Redirect URI 는 요청 주소 기준 <origin>/api?path=callback 이며 카카오 콘솔에 등록해야 한다.
+// DB 가 없어서 세션은 서명한 쿠키(카카오 회원번호, 닉네임, 프로필 사진)로만 유지한다.
+
+import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 
 const TIMEOUT_MS = 8000;
+const SESSION_MAX_AGE = 7 * 24 * 3600; // 초
+const STATE_MAX_AGE = 600;
 
 // 결제 상품. 금액은 서버에서만 정하고, 승인 요청의 amount 가 이 값과 다르면 거절해 금액 위변조를 막는다.
 export const PRODUCT = { name: '프리미엄 이용권', amount: 1000 };
@@ -39,7 +49,122 @@ function config(env) {
     tossClientKey: (env.TOSS_CLIENT_KEY || '').trim(),
     tossSecretKey: (env.TOSS_SECRET_KEY || '').trim(),
     toss: env.TOSS_API_HOST || 'https://api.tosspayments.com',
+    kakaoClientSecret: (env.KAKAO_CLIENT_SECRET || '').trim(),
+    sessionSecret: (env.SESSION_SECRET || '').trim(),
+    kauth: env.KAKAO_AUTH_HOST || 'https://kauth.kakao.com',
+    kapi: env.KAKAO_API_HOST || 'https://kapi.kakao.com',
   };
+}
+
+// ---- 카카오 로그인 ----
+const b64url = (buf) => Buffer.from(buf).toString('base64url');
+const sign = (secret, data) => createHmac('sha256', secret).update(data).digest('base64url');
+
+function readCookies(request) {
+  const out = {};
+  for (const part of (request.headers.get('cookie') || '').split(';')) {
+    const i = part.indexOf('=');
+    if (i > 0) out[part.slice(0, i).trim()] = decodeURIComponent(part.slice(i + 1).trim());
+  }
+  return out;
+}
+
+function cookie(name, value, maxAge, secure) {
+  return `${name}=${encodeURIComponent(value)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${secure ? '; Secure' : ''}`;
+}
+
+function sameText(a, b) {
+  const x = Buffer.from(String(a));
+  const y = Buffer.from(String(b));
+  return x.length === y.length && timingSafeEqual(x, y);
+}
+
+function readSession(c, request) {
+  const raw = readCookies(request).sid || '';
+  const [body, mac] = raw.split('.');
+  if (!body || !mac || !sameText(mac, sign(c.sessionSecret, body))) return null;
+  try {
+    const s = JSON.parse(Buffer.from(body, 'base64url').toString('utf8'));
+    return s.exp > Date.now() ? s : null;
+  } catch {
+    return null;
+  }
+}
+
+function redirect(location, cookies = []) {
+  const headers = new Headers({ Location: location, 'Cache-Control': 'no-store' });
+  for (const c of cookies) headers.append('Set-Cookie', c);
+  return new Response(null, { status: 302, headers });
+}
+
+async function kakaoUser(c, code, redirectUri) {
+  const form = new URLSearchParams({ grant_type: 'authorization_code', client_id: c.key, redirect_uri: redirectUri, code });
+  if (c.kakaoClientSecret) form.set('client_secret', c.kakaoClientSecret);
+  const tokenRes = await fetch(`${c.kauth}/oauth/token`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=utf-8' },
+    body: form,
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+  });
+  const token = await tokenRes.json().catch(() => null);
+  if (!tokenRes.ok || !token?.access_token) throw new Error(`token ${tokenRes.status} ${token?.error_code || token?.error || ''}`);
+
+  const meRes = await fetch(`${c.kapi}/v2/user/me`, {
+    headers: { Authorization: `Bearer ${token.access_token}` },
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+  });
+  const me = await meRes.json().catch(() => null);
+  if (!meRes.ok || !me?.id) throw new Error(`me ${meRes.status}`);
+  const profile = me.kakao_account?.profile || {};
+  return {
+    id: String(me.id),
+    nickname: profile.nickname || me.properties?.nickname || '카카오 사용자',
+    image: profile.thumbnail_image_url || me.properties?.thumbnail_image || '',
+  };
+}
+
+async function auth(name, request, url, c) {
+  const enabled = !!(c.key && c.sessionSecret);
+  const secure = url.protocol === 'https:';
+  const redirectUri = `${url.origin}/api?path=callback`;
+
+  if (name === 'me') {
+    if (request.method !== 'GET') throw new ApiError(405, 'BAD_REQUEST', 'GET only');
+    const s = enabled ? readSession(c, request) : null;
+    return json(200, { enabled, user: s ? { nickname: s.nickname, image: s.image } : null });
+  }
+  if (name === 'logout') {
+    if (request.method !== 'POST') throw new ApiError(405, 'BAD_REQUEST', 'POST only');
+    const res = json(200, { ok: true });
+    res.headers.append('Set-Cookie', cookie('sid', '', 0, secure));
+    return res;
+  }
+  if (request.method !== 'GET') throw new ApiError(405, 'BAD_REQUEST', 'GET only');
+  if (!enabled) return redirect('/?login=unavailable');
+
+  if (name === 'login') {
+    const state = b64url(randomBytes(16));
+    const q = new URLSearchParams({ client_id: c.key, redirect_uri: redirectUri, response_type: 'code', state });
+    return redirect(`${c.kauth}/oauth/authorize?${q}`, [cookie('oauth_state', state, STATE_MAX_AGE, secure)]);
+  }
+
+  // callback: 카카오가 ?code=…&state=… (실패 시 ?error=…) 로 돌려보낸다
+  const clearState = cookie('oauth_state', '', 0, secure);
+  const state = url.searchParams.get('state') || '';
+  const code = url.searchParams.get('code') || '';
+  const saved = readCookies(request).oauth_state || '';
+  if (url.searchParams.has('error')) return redirect('/?login=cancel', [clearState]);
+  if (!code || !state || !saved || !sameText(state, saved)) return redirect('/?login=fail', [clearState]);
+  let user;
+  try {
+    user = await kakaoUser(c, code, redirectUri);
+  } catch (e) {
+    // 실패 원인(키 오류, Redirect URI 미등록 등)은 서버 로그에만 남긴다.
+    console.warn('[kakao-login]', e.message);
+    return redirect('/?login=fail', [clearState]);
+  }
+  const body = b64url(JSON.stringify({ ...user, exp: Date.now() + SESSION_MAX_AGE * 1000 }));
+  return redirect('/', [clearState, cookie('sid', `${body}.${sign(c.sessionSecret, body)}`, SESSION_MAX_AGE, secure)]);
 }
 
 // ---- 결제 승인: 토스페이먼츠 결제 승인 API ----
@@ -228,6 +353,7 @@ export async function handleApi(request, env = process.env) {
   const name = url.searchParams.get('path') || url.pathname.replace(/^\/api\/?/, '');
   try {
     const c = config(env);
+    if (['login', 'callback', 'me', 'logout'].includes(name)) return await auth(name, request, url, c);
     if (name === 'pay-config' || name === 'pay-confirm') {
       const enabled = !!(c.tossClientKey && c.tossSecretKey);
       if (name === 'pay-config') {

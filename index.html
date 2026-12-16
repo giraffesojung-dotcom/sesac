@@ -43,7 +43,13 @@ header{background:white;border-bottom:1px solid #e5e6ef}nav,main{max-width:1080p
 #onboard .line{margin-top:18px}
 .title-row{margin:32px 0 20px}
 .title-row h1{margin:0;word-break:keep-all}
-.nav-actions{display:flex;gap:8px}
+.nav-actions{display:flex;align-items:center;gap:8px}
+#login{background:#fee500;border-color:#fee500;color:#000000d9}
+#user{display:flex;align-items:center;gap:6px;font-size:14px;font-weight:600;white-space:nowrap}
+#user img{width:26px;height:26px;border-radius:50%}
+nav .nav-actions button{white-space:nowrap}
+@media(max-width:520px){nav .nav-actions{gap:5px}nav .nav-actions button{padding:7px 8px;font-size:13px}nav .nav-actions button:not(#login) svg,#user span{display:none}}
+@media(max-width:430px){nav strong{font-size:0;gap:0}}
 #refresh{flex:none;font-size:14px;padding:8px 13px;display:flex;align-items:center;gap:5px}
 .travel-head{margin-bottom:18px}
 .travel-head h2{margin:0}
@@ -88,7 +94,7 @@ header{background:white;border-bottom:1px solid #e5e6ef}nav,main{max-width:1080p
 /* 준비 시작 시간이 된 경우는 초록색 */
 #status.go{background:#e9f7ef;color:#1d7f46}
 </style>
-<header><nav><strong><svg width="33" height="33" viewBox="0 0 34 34"><rect width="34" height="34" rx="11" fill="#6956e8"/><circle cx="17" cy="17" r="10" fill="none" stroke="white" stroke-width="2.3"/><path d="M17 11v6l5 3" stroke="white" stroke-width="2.5" stroke-linecap="round" fill="none"/></svg>몇시부터</strong><div class="nav-actions"><button type="button" id="pay"><svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="4.5" width="15" height="11" rx="2"/><path d="M2.5 8.5h15"/></svg> 결제하기</button><button id="settings"><svg width="18" height="18" viewBox="0 0 20 20" fill="white" stroke="currentColor" stroke-width="1.6"><path d="M2 6h16M2 14h16"/><circle cx="7" cy="6" r="2.4"/><circle cx="13" cy="14" r="2.4"/></svg> 마이 설정</button></div></nav></header>
+<header><nav><strong><svg width="33" height="33" viewBox="0 0 34 34"><rect width="34" height="34" rx="11" fill="#6956e8"/><circle cx="17" cy="17" r="10" fill="none" stroke="white" stroke-width="2.3"/><path d="M17 11v6l5 3" stroke="white" stroke-width="2.5" stroke-linecap="round" fill="none"/></svg>몇시부터</strong><div class="nav-actions"><span id="user" hidden></span><button type="button" id="logout" hidden>로그아웃</button><button type="button" id="login" hidden><svg width="16" height="16" viewBox="0 0 20 20" aria-hidden="true"><path fill="#000" d="M10 3C5.6 3 2 5.8 2 9.2c0 2.2 1.5 4.1 3.7 5.2l-.9 3.3c-.1.3.2.5.5.3l3.9-2.6c.3 0 .5.1.8.1 4.4 0 8-2.8 8-6.3S14.4 3 10 3z"/></svg> 카카오 로그인</button><button type="button" id="pay"><svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="4.5" width="15" height="11" rx="2"/><path d="M2.5 8.5h15"/></svg> 결제하기</button><button id="settings"><svg width="18" height="18" viewBox="0 0 20 20" fill="white" stroke="currentColor" stroke-width="1.6"><path d="M2 6h16M2 14h16"/><circle cx="7" cy="6" r="2.4"/><circle cx="13" cy="14" r="2.4"/></svg> 마이 설정</button></div></nav></header>
 <main><div class="row title-row"><h1>약속 준비 시작 시간 계산기</h1><button type="button" id="refresh"><svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16.5 10a6.5 6.5 0 1 1-1.9-4.6"/><path d="M16.5 3.5v3.6h-3.6"/></svg> 새로고침</button></div>
 <p id="warning" class="error" role="alert"></p>
 <article><section id="fields">
@@ -729,6 +735,36 @@ async function restoreHome() {
 // ---- 새로고침: 저장된 마이 설정은 유지하고 입력을 처음 상태로 ----
 $('refresh').onclick = () => location.reload();
 $('pay').onclick = () => { location.href = 'pay.html'; };
+
+// ---- 카카오 로그인: 세션은 서버가 HttpOnly 쿠키로 관리하고, 화면은 /api?path=me 로 상태만 받는다 ----
+const LOGIN_MSG = { fail: '카카오 로그인에 실패했어요. 잠시 후 다시 시도해 주세요.', unavailable: '지금은 카카오 로그인을 사용할 수 없어요.' };
+const loginResult = new URLSearchParams(location.search).get('login');
+if (loginResult) {
+  history.replaceState(null, '', location.pathname);
+  if (LOGIN_MSG[loginResult]) $('warning').textContent = LOGIN_MSG[loginResult];
+}
+function showUser(user, enabled) {
+  $('login').hidden = !enabled || !!user;
+  $('logout').hidden = $('user').hidden = !user;
+  if (!user) return $('user').replaceChildren();
+  const name = document.createElement('span');
+  name.textContent = `${user.nickname} 님`;
+  const items = [name];
+  if (/^https:\/\//.test(user.image)) {
+    const img = document.createElement('img');
+    img.src = user.image;
+    img.alt = '';
+    items.unshift(img);
+  }
+  $('user').replaceChildren(...items);
+}
+$('login').onclick = () => { location.href = '/api?path=login'; };
+$('logout').onclick = async () => {
+  await fetch('/api?path=logout', { method: 'POST' }).catch(() => {});
+  showUser(null, true);
+};
+// 키가 없거나 API 를 쓸 수 없으면(파일로 열었을 때 등) 로그인 버튼을 숨긴 채로 둔다.
+fetch('/api?path=me').then((r) => (r.ok ? r.json() : null)).then((m) => m && showUser(m.user, m.enabled)).catch(() => {});
 
 // ---- 시작 ----
 $('day').value = date(Date.now());
