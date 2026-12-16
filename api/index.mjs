@@ -119,7 +119,8 @@ async function kakaoUser(c, code, redirectUri) {
   return {
     id: String(me.id),
     nickname: profile.nickname || me.properties?.nickname || '카카오 사용자',
-    image: profile.thumbnail_image_url || me.properties?.thumbnail_image || '',
+    // 카카오가 http 주소를 주는 경우가 있는데, https 페이지에서는 http 이미지가 차단돼서 https 로 바꾼다.
+    image: String(profile.thumbnail_image_url || me.properties?.thumbnail_image || '').replace(/^http:\/\//, 'https://'),
   };
 }
 
