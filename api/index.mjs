@@ -19,8 +19,13 @@
 //   SESSION_SECRET        세션 쿠키 서명용 임의 문자열. 없으면 로그인을 끈다
 // Redirect URI 는 요청 주소 기준 <origin>/api?path=callback 이며 카카오 콘솔에 등록해야 한다.
 // DB 가 없어서 세션은 서명한 쿠키(카카오 회원번호, 닉네임, 프로필 사진)로만 유지한다.
+//
+// Claude API (문장으로 자동 입력, POST /api?path=parse)
+//   ANTHROPIC_API_KEY   Claude API 키. 없으면 /api?path=health 가 ai:false 를 돌려주고 화면에서 입력칸을 숨긴다
 
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import Anthropic from '@anthropic-ai/sdk';
+import { betaJSONSchemaOutputFormat } from '@anthropic-ai/sdk/helpers/beta/json-schema';
 
 const TIMEOUT_MS = 8000;
 const SESSION_MAX_AGE = 7 * 24 * 3600; // 초
@@ -53,6 +58,99 @@ function config(env) {
     sessionSecret: (env.SESSION_SECRET || '').trim(),
     kauth: env.KAKAO_AUTH_HOST || 'https://kauth.kakao.com',
     kapi: env.KAKAO_API_HOST || 'https://kapi.kakao.com',
+    anthropicKey: (env.ANTHROPIC_API_KEY || '').trim(),
+  };
+}
+
+// ---- 문장으로 자동 입력: Claude API ----
+// 화면(index.html)의 PEOPLE, TYPES 와 같은 순서·문구여야 한다.
+const PEOPLE = ['친구', '가족', '애인', '소개팅 상대', '직장 동료 / 업무 관계자', '기타'];
+const TYPES = ['가벼운 약속', '일반 약속', '특별한 약속', '격식 있는 약속'];
+const PARSE_MAX_CHARS = 200; // 공개 주소라 남이 긴 글로 요금을 쓰지 못하게 제한
+
+// 모르는 항목은 null 대신 빈 문자열로 받는다. 화면은 빈 값인 칸을 건드리지 않는다.
+const PARSE_SCHEMA = {
+  type: 'object',
+  properties: {
+    date: { type: 'string', description: '약속 날짜 YYYY-MM-DD. 문장에 없으면 빈 문자열' },
+    time: { type: 'string', description: '약속 시각 24시간 HH:MM. 문장에 없으면 빈 문자열' },
+    person: { type: 'string', enum: [...PEOPLE, ''], description: '만나는 사람. 알 수 없으면 빈 문자열' },
+    kind: { type: 'string', enum: [...TYPES, ''], description: '약속 유형. 알 수 없으면 빈 문자열' },
+    origin: { type: 'string', description: '출발지 장소 이름. 문장에 없으면 빈 문자열' },
+    place: { type: 'string', description: '약속 장소 이름(도착지). 문장에 없으면 빈 문자열' },
+    travelMinutes: { type: 'integer', description: '이동에 걸리는 시간(분). 문장에 없으면 -1' },
+  },
+  required: ['date', 'time', 'person', 'kind', 'origin', 'place', 'travelMinutes'],
+  additionalProperties: false,
+};
+
+function kstToday(ms = Date.now()) {
+  const t = new Date(ms + 9 * 3600 * 1000);
+  const p = (n) => String(n).padStart(2, '0');
+  return `${t.getUTCFullYear()}-${p(t.getUTCMonth() + 1)}-${p(t.getUTCDate())} (${'일월화수목금토'[t.getUTCDay()]}요일)`;
+}
+
+function validDate(s) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+  const d = new Date(`${s}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s; // 2월 30일 같은 날짜 거르기
+}
+
+async function parseAppointment(c, body) {
+  const text = String(body?.text || '').trim();
+  if (!text || text.length > PARSE_MAX_CHARS) throw new ApiError(400, 'BAD_REQUEST', `문장을 1~${PARSE_MAX_CHARS}자로 입력해 주세요.`);
+
+  // handleApi 는 env 를 인자로 받으므로 키를 process.env 에서 자동으로 읽게 두지 않고 직접 넘긴다.
+  // Vercel 함수 시간 안에 끝나도록 재시도는 1번만 한다.
+  const client = new Anthropic({ apiKey: c.anthropicKey, timeout: 20000, maxRetries: 1 });
+  let msg;
+  try {
+    msg = await client.beta.messages.parse({
+      model: 'claude-opus-5-5',
+      max_tokens: 4000,
+      // 안전 분류기가 거절하면 서버가 다른 모델로 다시 시도한다.
+      betas: ['server-side-fallback-2026-07-01'],
+      fallbacks: 'default',
+      output_config: { effort: 'low', format: betaJSONSchemaOutputFormat(PARSE_SCHEMA) },
+      system: [
+        '사용자가 쓴 약속 문장에서 약속 정보를 뽑아 주어진 형식으로만 답한다.',
+        `오늘은 한국 시간으로 ${kstToday()}이다. "내일", "다음 주 금요일" 같은 표현은 이 날짜를 기준으로 계산한다.`,
+        '시각에 오전, 오후가 없으면 약속으로 자연스러운 쪽을 고른다. 예: "7시 저녁" → 19:00, "점심 12시 반" → 12:30.',
+        '이동 시간은 "40분 걸려", "1시간 거리"처럼 문장에 나온 경우만 분으로 바꿔 넣는다. 예: "1시간 반" → 90.',
+        '출발지, 도착지는 지도에서 검색할 수 있는 장소 이름만 넣는다. "집", "회사"처럼 어디인지 알 수 없는 말은 빈 문자열로 둔다.',
+        '문장에 없거나 확실하지 않은 항목은 추측하지 말고 빈 문자열(이동 시간은 -1)로 둔다.',
+      ].join('\n'),
+      messages: [{ role: 'user', content: text }],
+    });
+  } catch (e) {
+    if (e instanceof Anthropic.RateLimitError) throw new ApiError(429, 'QUOTA', 'AI 사용량이 많아요. 잠시 후 다시 시도해 주세요.');
+    if (e instanceof Anthropic.AuthenticationError) {
+      console.warn('[claude] API 키 인증 실패');
+      throw new ApiError(502, 'API', 'AI 서버에 연결하지 못했어요.');
+    }
+    if (e instanceof Anthropic.APIError) {
+      console.warn('[claude]', e.status, e.message);
+      throw new ApiError(502, 'API', 'AI 서버에서 오류가 발생했어요.');
+    }
+    throw e;
+  }
+
+  if (msg.stop_reason === 'refusal') throw new ApiError(422, 'BAD_REQUEST', '이 문장은 해석할 수 없어요. 직접 입력해 주세요.');
+  const out = msg.parsed_output;
+  if (msg.stop_reason !== 'end_turn' || !out) {
+    console.warn('[claude] stop_reason', msg.stop_reason);
+    throw new ApiError(502, 'API', 'AI 응답을 읽지 못했어요.');
+  }
+  // 형식이 지정돼 있어도 값 자체는 다시 확인하고, 틀린 항목은 비워서 보낸다.
+  return {
+    date: validDate(out.date) ? out.date : '',
+    time: /^([01]\d|2[0-3]):[0-5]\d$/.test(out.time) ? out.time : '',
+    person: PEOPLE.includes(out.person) ? out.person : '',
+    kind: TYPES.includes(out.kind) ? out.kind : '',
+    origin: String(out.origin || '').trim().slice(0, 50),
+    place: String(out.place || '').trim().slice(0, 50),
+    // 화면의 직접 입력 칸과 같은 범위(0~1440분)만 인정한다. 없으면 null
+    travel: Number.isInteger(out.travelMinutes) && out.travelMinutes >= 0 && out.travelMinutes <= 1440 ? out.travelMinutes : null,
   };
 }
 
@@ -314,7 +412,7 @@ function coord(params, prefix) {
 
 async function route(name, p, c) {
   if (name === 'health') {
-    return { service: 'appointment-calculator', enabled: !!c.key, future: { transit: false, walk: false, car: !!c.mobilityKey } };
+    return { service: 'appointment-calculator', enabled: !!c.key, ai: !!c.anthropicKey, future: { transit: false, walk: false, car: !!c.mobilityKey } };
   }
   if (!c.key) throw new ApiError(501, 'NOT_CONFIGURED', '지도 API 키가 설정되지 않았어요.');
 
@@ -364,6 +462,11 @@ export async function handleApi(request, env = process.env) {
       if (request.method !== 'POST') throw new ApiError(405, 'BAD_REQUEST', 'POST only');
       if (!enabled) throw new ApiError(501, 'NOT_CONFIGURED', '결제 키가 설정되지 않았어요.');
       return json(200, await confirmPayment(c, await request.json().catch(() => null)));
+    }
+    if (name === 'parse') {
+      if (request.method !== 'POST') throw new ApiError(405, 'BAD_REQUEST', 'POST only');
+      if (!c.anthropicKey) throw new ApiError(501, 'NOT_CONFIGURED', 'AI 키가 설정되지 않았어요.');
+      return json(200, await parseAppointment(c, await request.json().catch(() => null)));
     }
     if (request.method !== 'GET') throw new ApiError(405, 'BAD_REQUEST', 'GET only');
     return json(200, await route(name, url.searchParams, c));

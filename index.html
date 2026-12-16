@@ -93,12 +93,19 @@ nav .nav-actions button{white-space:nowrap}
 #status.late{background:#fdeef0;color:#b43243}
 /* 준비 시작 시간이 된 경우는 초록색 */
 #status.go{background:#e9f7ef;color:#1d7f46}
+/* 문장으로 자동 입력 (Claude API) */
+.ai-box{margin-bottom:18px}
+.ai-row{display:flex;gap:6px;margin-top:6px}
+.ai-row input{flex:1;min-width:0;margin:0}
+.ai-row button{flex:none}
+#aiMsg:empty{display:none}
 </style>
 <header><nav><strong><svg width="33" height="33" viewBox="0 0 34 34"><rect width="34" height="34" rx="11" fill="#6956e8"/><circle cx="17" cy="17" r="10" fill="none" stroke="white" stroke-width="2.3"/><path d="M17 11v6l5 3" stroke="white" stroke-width="2.5" stroke-linecap="round" fill="none"/></svg>몇시부터</strong><div class="nav-actions"><span id="user" hidden></span><button type="button" id="logout" hidden>로그아웃</button><button type="button" id="login" hidden><svg width="16" height="16" viewBox="0 0 20 20" aria-hidden="true"><path fill="#000" d="M10 3C5.6 3 2 5.8 2 9.2c0 2.2 1.5 4.1 3.7 5.2l-.9 3.3c-.1.3.2.5.5.3l3.9-2.6c.3 0 .5.1.8.1 4.4 0 8-2.8 8-6.3S14.4 3 10 3z"/></svg> 카카오 로그인</button><button type="button" id="pay"><svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="4.5" width="15" height="11" rx="2"/><path d="M2.5 8.5h15"/></svg> 결제하기</button><button id="settings"><svg width="18" height="18" viewBox="0 0 20 20" fill="white" stroke="currentColor" stroke-width="1.6"><path d="M2 6h16M2 14h16"/><circle cx="7" cy="6" r="2.4"/><circle cx="13" cy="14" r="2.4"/></svg> 마이 설정</button></div></nav></header>
 <main><div class="row title-row"><h1>약속 준비 시작 시간 계산기</h1><button type="button" id="refresh"><svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16.5 10a6.5 6.5 0 1 1-1.9-4.6"/><path d="M16.5 3.5v3.6h-3.6"/></svg> 새로고침</button></div>
 <p id="warning" class="error" role="alert"></p>
 <article><section id="fields">
 <h2>약속 정보</h2>
+<div id="aiBox" class="ai-box" hidden><label for="aiText">문장으로 입력</label><div class="ai-row"><input id="aiText" maxlength="200" autocomplete="off" placeholder="예: 내일 저녁 7시 강남역에서 소개팅"><button type="button" id="aiFill" class="primary">자동 입력</button></div><p id="aiMsg" aria-live="polite"></p></div>
 <div class="pair"><label>약속 날짜<input type="date" id="day" required></label><div class="time-field"><label for="ampm">약속 시간 <i>한국 시간</i></label><div class="time-row" id="timeRow"><select id="ampm" aria-label="오전 또는 오후"><option value="am">오전</option><option value="pm">오후</option></select><select id="hh" aria-label="시" required><option value="">시</option><option value="1">1시</option><option value="2">2시</option><option value="3">3시</option><option value="4">4시</option><option value="5">5시</option><option value="6">6시</option><option value="7">7시</option><option value="8">8시</option><option value="9">9시</option><option value="10">10시</option><option value="11">11시</option><option value="12">12시</option></select><select id="mm" aria-label="분" required><option value="">분</option><option value="00">00분</option><option value="01">01분</option><option value="02">02분</option><option value="03">03분</option><option value="04">04분</option><option value="05">05분</option><option value="06">06분</option><option value="07">07분</option><option value="08">08분</option><option value="09">09분</option><option value="10">10분</option><option value="11">11분</option><option value="12">12분</option><option value="13">13분</option><option value="14">14분</option><option value="15">15분</option><option value="16">16분</option><option value="17">17분</option><option value="18">18분</option><option value="19">19분</option><option value="20">20분</option><option value="21">21분</option><option value="22">22분</option><option value="23">23분</option><option value="24">24분</option><option value="25">25분</option><option value="26">26분</option><option value="27">27분</option><option value="28">28분</option><option value="29">29분</option><option value="30">30분</option><option value="31">31분</option><option value="32">32분</option><option value="33">33분</option><option value="34">34분</option><option value="35">35분</option><option value="36">36분</option><option value="37">37분</option><option value="38">38분</option><option value="39">39분</option><option value="40">40분</option><option value="41">41분</option><option value="42">42분</option><option value="43">43분</option><option value="44">44분</option><option value="45">45분</option><option value="46">46분</option><option value="47">47분</option><option value="48">48분</option><option value="49">49분</option><option value="50">50분</option><option value="51">51분</option><option value="52">52분</option><option value="53">53분</option><option value="54">54분</option><option value="55">55분</option><option value="56">56분</option><option value="57">57분</option><option value="58">58분</option><option value="59">59분</option></select></div><input type="hidden" id="hour"></div></div>
 <p class="error" role="alert" id="dateError"></p>
 <div class="caption">만나는 사람</div><div id="who" class="choices"></div>
@@ -253,10 +260,10 @@ class ApiError extends Error {
   }
 }
 
-async function get(path, signal) {
+async function get(path, signal, init = {}) {
   let res;
   try {
-    res = await fetch(path, { signal, headers: { Accept: 'application/json' } });
+    res = await fetch(path, { ...init, signal, headers: { Accept: 'application/json', ...init.headers } });
   } catch (e) {
     if (e.name === 'AbortError') throw e;
     throw new ApiError('NETWORK', '네트워크 연결을 확인해 주세요.');
@@ -283,6 +290,12 @@ const api = {
   reverse: (at, signal) => get('/api?' + qs({ path: 'reverse', atLat: at.lat, atLng: at.lng }), signal).then((b) => b.address || ''),
   route: ({ mode, from, to, arriveBy = 0, buffer = 0 }, signal) =>
     get('/api?' + qs({ path: 'route', mode, fromLat: from.lat, fromLng: from.lng, toLat: to.lat, toLng: to.lng, arriveBy, buffer }), signal),
+  /** 문장 → { date, time, person, kind, origin, place, travel } (모르는 항목은 빈 문자열, travel 은 null) */
+  parse: (text) => get('/api?path=parse', undefined, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ text }),
+  }),
 };
 
 // 같은 key의 요청은 마지막 것만 유효하다. 이전 요청은 취소하고, 늦게 도착해도 무시한다. (7.1, TC-14)
@@ -664,6 +677,79 @@ $('fields').addEventListener('input', (e) => {
   render();
 });
 
+// ---- 문장으로 자동 입력 (Claude API) ----
+// 해석 결과는 폼에 채우기만 하고, 사용자가 확인해서 고칠 수 있게 둔다. 빈 값인 항목은 건드리지 않는다.
+function aiMessage(text, error = false) {
+  $('aiMsg').textContent = text;
+  $('aiMsg').className = error ? 'error' : 'note';
+}
+$('aiText').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); $('aiFill').click(); }
+});
+// 검색 결과 첫 번째 장소를 고른다. 출발지와 도착지 목록이 한꺼번에 열리지 않게 목록은 띄우지 않고,
+// 아래에 주소를 보여 줘서 사용자가 맞는지 확인하게 한다. 못 찾으면 검색어만 남기고 다시 고르게 한다.
+async function fillPlace(ps, q) {
+  try {
+    const [first] = await api.places(q);
+    if (first) { ps.set(first, q); return true; }
+  } catch { /* 아래에서 처리 */ }
+  ps.set(null, q);
+  ps.hint('장소를 찾지 못했어요. 다시 검색해서 선택해 주세요.', true);
+  return false;
+}
+$('aiFill').onclick = async () => {
+  const text = $('aiText').value.trim();
+  if (!text) return aiMessage('약속 문장을 입력해 주세요.', true);
+  $('aiFill').disabled = true;
+  aiMessage('문장을 해석하고 있어요…');
+  try {
+    const r = await api.parse(text);
+    const filled = [];
+    if (r.date) { $('day').value = r.date; filled.push('날짜'); }
+    if (r.time) {
+      const [h, m] = r.time.split(':').map(Number);
+      $('ampm').value = h >= 12 ? 'pm' : 'am';
+      $('hh').value = String(h % 12 || 12);
+      $('mm').value = String(m).padStart(2, '0');
+      syncHour();
+      filled.push('시간');
+    }
+    const person = PEOPLE.indexOf(r.person);
+    const kind = TYPES.indexOf(r.kind);
+    if (person >= 0) { st.person = person; filled.push('만나는 사람'); }
+    if (kind >= 0) { st.type = kind; filled.push('약속 유형'); }
+    if (person >= 0 || kind >= 0) { renderChips(); resetPrep(); }
+    // 날짜·시간 변경과 같은 처리(자동차 경로 재조회, 다시 그리기)를 거치게 한다.
+    $('day').dispatchEvent(new Event('input', { bubbles: true }));
+    // 이동 정보: 이동 시간을 말하면 '직접 입력', 출발지나 도착지를 말하면 '경로로 선택'.
+    // 둘 다 말하면 사용자가 정한 시간이 더 확실하므로 이동 시간을 쓴다.
+    let note = '';
+    if (r.travel !== null) {
+      setTravelMode('manual');
+      $('travel').value = String(r.travel);
+      render();
+      filled.push('이동 시간');
+    } else if (r.origin || r.place) {
+      setTravelMode('route');
+      if (st.enabled) {
+        const [o, d] = await Promise.all([r.origin && fillPlace(origin, r.origin), r.place && fillPlace(dest, r.place)]);
+        if (o) filled.push('출발지');
+        if (d) filled.push('도착지');
+        requestRoute();
+      } else {
+        note = ' 지도 API가 연결되지 않아 출발지, 도착지는 채우지 못했어요.';
+      }
+    }
+    if (filled.length) aiMessage('채운 항목: ' + filled.join(', ') + '. 맞는지 확인해 주세요.' + note);
+    else if (note) aiMessage(note.trim(), true);
+    else aiMessage('문장에서 약속 정보를 찾지 못했어요. 직접 입력해 주세요.', true);
+  } catch (e) {
+    aiMessage(e.code === 'NETWORK' ? '네트워크 연결을 확인하고 다시 시도해 주세요.' : e.message || '자동 입력에 실패했어요.', true);
+  } finally {
+    $('aiFill').disabled = false;
+  }
+};
+
 // ---- 최초 진입: 기본 준비 시간 팝업 ----
 $('onboard').addEventListener('cancel', (e) => e.preventDefault()); // 설정 전에는 닫지 않음
 $('onboardForm').onsubmit = (e) => {
@@ -778,6 +864,7 @@ setInterval(render, 1000);
 
 api.health().then((h) => {
   st.enabled = !!h.enabled;
+  $('aiBox').hidden = !h.ai; // 서버에 ANTHROPIC_API_KEY 가 없으면 입력칸을 숨김
   $('apiNote').hidden = st.tm !== 'route' || st.enabled;
   for (const id of ['origin', 'destination', 'here']) $(id).disabled = !st.enabled;
   if (st.enabled) {
